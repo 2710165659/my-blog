@@ -1,32 +1,72 @@
-name: Deploy VuePress to GitHub Pages
+name: Build and publish portfolio
 
 on:
   push:
-    branches: [master] # 只在 master 分支推送时触发
+    branches: [master, codex/rebuild-portfolio]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    permissions: # 提升 token 权限
-      contents: write # 允许推送代码
-      pages: write # 允许操作 GitHub Pages
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
         with:
-          node-version: "20"
-
-      - name: Install dependencies
-        run: npm install
-
-      - name: Build project
-        run: npm run docs:build
-
-      - name: Deploy to GitHub Pages
-        uses: peaceiris/actions-gh-pages@v4
+          persist-credentials: false
+      - uses: actions/setup-node@v6
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: docs/.vitepress/dist
-          cname: blog.xywork.top
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Compile the rhythm visualizer
+        run: |
+          rustup target add wasm32-unknown-unknown
+          npm run build:wasm
+      - run: npm test
+      - run: npm run build
+      - uses: actions/upload-artifact@v6
+        with:
+          name: website
+          path: dist/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
+    concurrency: publish-gh-pages
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: gh-pages
+          path: published
+      - uses: actions/download-artifact@v7
+        with:
+          name: website
+          path: dist
+      - name: Publish only the collected site
+        run: |
+          test -s dist/index.html
+          test -f dist/.nojekyll
+          rsync -a --delete --exclude=.git dist/ published/
+          cd published
+          git add --all
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m "Deploy ${GITHUB_SHA}"
+            git push origin HEAD:gh-pages
+          fi
+      - name: Request Pages build for the publishing branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
