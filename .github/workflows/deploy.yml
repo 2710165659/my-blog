@@ -2,16 +2,16 @@ name: Build and publish portfolio
 
 on:
   push:
-    branches: [master, codex/rebuild-portfolio]
-  pull_request:
-    branches: [master]
-  workflow_dispatch:
+    branches:
+      - 'v**'
+      - 'V**'
 
 permissions:
   contents: read
 
 jobs:
   build:
+    if: github.event.deleted == false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -22,12 +22,10 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Compile the rhythm visualizer
-        run: |
-          rustup target add wasm32-unknown-unknown
-          npm run build:wasm
       - run: npm test
       - run: npm run build
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v6
         with:
           name: website
@@ -38,7 +36,6 @@ jobs:
 
   publish:
     needs: build
-    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: write

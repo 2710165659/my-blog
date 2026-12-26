@@ -3,17 +3,20 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "sync": "node scripts/github.mjs --force",
+    "predev": "node scripts/github.mjs",
     "dev": "vite",
+    "prebuild": "node scripts/github.mjs",
     "check": "vue-tsc --noEmit",
-    "build": "npm run check && vite build",
+    "build": "npm run check && vite build && vite build --ssr src/render.ts --outDir .temp/ssr && node scripts/generate.mjs",
     "preview": "vite preview",
-    "build:wasm": "rustc --crate-type cdylib --target wasm32-unknown-unknown -C opt-level=s -C strip=symbols wasm/trace.rs -o src/trace.wasm",
-    "test": "node --test tests/beatmap.test.mjs"
+    "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@chenglou/pretext": "^1.0.0",
-    "@fontsource-variable/space-grotesk": "^6.0.0",
-    "@fontsource/anton": "^6.0.0",
+    "@fontsource-variable/fraunces": "^6.0.0",
+    "@fontsource-variable/nunito": "^6.0.0",
+    "@fontsource/caveat": "^6.0.0",
     "@lucide/vue": "^1.96.0",
     "vue": "^3.5.48"
   },
