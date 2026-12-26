@@ -11,21 +11,25 @@ async function request(path, params) {
   const headers = { Accept: 'application/vnd.github+json' }
   if (process.env.GH_TOKEN) headers.Authorization = 'Bearer ' + process.env.GH_TOKEN
   const url = 'https://api.github.com/' + path + '?' + new URLSearchParams({ per_page: 100, ...params })
+  // Space out paginated searches on Actions runners to avoid burst limits.
+  if (process.env.GITHUB_ACTIONS && params.page > 1 && path === 'search/commits') await wait(3000)
   for (let attempt = 0; ; attempt++) {
     const response = await fetch(url, { headers, signal: AbortSignal.timeout(18000) })
     if (response.ok) {
       const data = await response.json()
       if (!data.incomplete_results) return data
     }
-    if (attempt >= 2 || ![200, 403, 429, 502, 503, 504].includes(response.status)) {
-      throw Error(path + ' returned ' + response.status + ' or incomplete results')
-    }
+    const message = response.ok ? 'incomplete results' : (await response.json().catch(() => null))?.message
+    const error = path + ' page ' + (params.page || 1) + ' HTTP ' + response.status + ': ' + (message || response.statusText)
+    if (attempt >= 2 || ![200, 403, 429, 502, 503, 504].includes(response.status)) throw Error(error)
     const retryAfter = Number(response.headers.get('retry-after'))
-    const limited = response.headers.get('x-ratelimit-remaining') === '0' || response.status === 429
+    const exhausted = response.headers.get('x-ratelimit-remaining') === '0'
     const reset = Number(response.headers.get('x-ratelimit-reset')) - Date.now() / 1000
-    const seconds = retryAfter || (limited ? (reset > 0 ? Math.ceil(reset) + 3 : 63) : 2)
-    if (seconds > 90) throw Error(path + ' rate limit exceeded')
-    console.warn('Retrying ' + path + ' in ' + seconds + 's (HTTP ' + response.status + ')')
+    // Secondary rate limits can return 403 without Retry-After, even with quota left.
+    const backoff = [403, 429].includes(response.status) ? 63 * (2 ** attempt) : 2
+    const seconds = Math.max(retryAfter, exhausted && reset > 0 ? Math.ceil(reset) + 3 : 0) || backoff
+    if (seconds > 180) throw Error(error)
+    console.warn(error + ' (retrying in ' + seconds + 's)')
     await wait(seconds * 1000)
   }
 }
