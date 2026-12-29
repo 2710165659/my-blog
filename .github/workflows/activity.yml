@@ -1,4 +1,4 @@
-name: Sync public GitHub activity
+name: "ci: 同步 GitHub 公开活动"
 
 on:
   schedule:
@@ -50,5 +50,5 @@ jobs:
           git add -- github.json
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m "Sync public GitHub activity"
+          git commit -m "ci: 同步 GitHub 公开活动"
           git push origin HEAD:refs/heads/activity-data
