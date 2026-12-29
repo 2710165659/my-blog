@@ -70,7 +70,13 @@ jobs:
         run: |
           builds="repos/$GITHUB_REPOSITORY/pages/builds"
           target=$(git -C published rev-parse HEAD)
-          latest=$(gh api "$builds/latest" --jq 'select(.status == "built" or .status == "building" or .status == "queued") | .commit' || true)
-          if [ "$latest" != "$target" ]; then
-            gh api --method POST "$builds"
-          fi
+          # A push can take a few seconds to appear in the Pages builds API.
+          for delay in 5 10 15; do
+            sleep "$delay"
+            latest=$(gh api "$builds/latest" --jq 'select(.status == "built" or .status == "building" or .status == "queued") | .commit' || true)
+            if [ "$latest" = "$target" ]; then
+              echo "Pages has already picked up $target"
+              exit 0
+            fi
+          done
+          gh api --method POST "$builds"
