@@ -1,11 +1,15 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { ArrowLeft, ArrowUpRight, ArrowRight, Play } from '@lucide/vue'
 import { projectPath, github } from '../content'
 import { sortedProjects as projects, type DatedProject } from '../github'
 import { posts, postPath } from '../journal'
 const { project } = defineProps<{ project: DatedProject }>()
 const related = posts.find(p => p.project === project.repo)
-const next = projects[(projects.findIndex(p => p.repo === project.repo) + 1) % projects.length]
+const next = computed(() => {
+  const list = projects.value
+  return list[(list.findIndex(p => p.repo === project.repo) + 1) % list.length]
+})
 </script>
 
 <template>

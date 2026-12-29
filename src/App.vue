@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ArrowUp, ArrowUpRight, Flower2, Home as House, FolderHeart, NotebookPen, Globe, UserRound, Menu, X } from '@lucide/vue'
 import { github, projectPath } from './content'
-import { sortedProjects as projects } from './github'
+import { sortedProjects as projects, watchActivity } from './github'
 import { nav } from './routes'
 import Home from './pages/Home.vue'
 import About from './pages/About.vue'
@@ -13,11 +13,14 @@ import Sites from './pages/Sites.vue'
 import Blossom from './components/Blossom.vue'
 
 const { page } = defineProps<{ page: string }>()
-const project = projects.find(p => projectPath(p) === page)
+const project = computed(() => projects.value.find(p => projectPath(p) === page))
+let stopSync: (() => void) | undefined
+onUnmounted(() => stopSync?.())
 const icons = [House, FolderHeart, NotebookPen, Globe, UserRound]
 const menu = ref(false)
 const motion = ref(true)
 onMounted(() => {
+  if (!page || page.startsWith('projects/')) stopSync = watchActivity()
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   motion.value = !reduced
   try {

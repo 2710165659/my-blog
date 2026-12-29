@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ChevronLeft, ChevronRight, CircleDot, GitCommitHorizontal, GitPullRequest } from '@lucide/vue'
 import { entries } from '../github'
 import { dayKey } from '../calendar'
@@ -9,9 +9,10 @@ const tabs = ['概览', ...Object.keys(icons)]
 const selected = ref('概览')
 const page = ref(0)
 const filtered = computed(() => selected.value === '概览'
-  ? entries.filter((e, i) => entries.findIndex(item => item.type === e.type) === i)
-  : entries.filter(e => e.type === selected.value))
+  ? entries.value.filter((e, i) => entries.value.findIndex(item => item.type === e.type) === i)
+  : entries.value.filter(e => e.type === selected.value))
 const pages = computed(() => Math.ceil(filtered.value.length / 3))
+watch(pages, n => { page.value = Math.max(0, Math.min(page.value, n - 1)) })
 function repoName(repo: string) {
   const name = repo.replace(/^2710165659\//, '')
   return name === 'xuan_yuan-osu-skin' ? 'LazerMix' : name

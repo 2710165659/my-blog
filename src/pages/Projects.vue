@@ -7,7 +7,7 @@ import ProjectGrid from '../components/ProjectGrid.vue'
 
 const category = ref('全部')
 const query = ref('')
-const results = computed(() => projects.filter(p =>
+const results = computed(() => projects.value.filter(p =>
   (category.value === '全部' || p.category === category.value) &&
   [p.name,p.repo,p.summary,...p.stack].join(' ').toLowerCase().includes(query.value.trim().toLowerCase())
 ))

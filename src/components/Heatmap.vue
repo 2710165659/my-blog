@@ -1,26 +1,31 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { GitCommitHorizontal } from '@lucide/vue'
 import { counts } from '../github'
 
-const days = Object.entries(counts)
-const offset = days.length ? new Date(days[0][0]).getUTCDay() : 0
-const weeks = Math.ceil((days.length + offset) / 7)
-const total = days.reduce((n, [, count]) => n + count, 0)
-const months = days.flatMap(([date], i) => {
-  const week = Math.floor((i + offset) / 7) + 1
-  return date.endsWith('-01') && week < weeks ? [{ week, month: Number(date.slice(5, 7)) }] : []
+const days = computed(() => Object.entries(counts.value))
+const offset = computed(() => days.value.length ? new Date(days.value[0][0]).getUTCDay() : 0)
+const weeks = computed(() => Math.ceil((days.value.length + offset.value) / 7))
+const total = computed(() => days.value.reduce((n, [, count]) => n + count, 0))
+const months = computed(() => days.value.flatMap(([date], i) => {
+  const week = Math.floor((i + offset.value) / 7) + 1
+  return date.endsWith('-01') && week < weeks.value ? [{ week, month: Number(date.slice(5, 7)) }] : []
+}))
+const active = ref(days.value.length - 1)
+watch(days, (next, old) => {
+  const date = old[active.value]?.[0]
+  const i = next.findIndex(([day]) => day === date)
+  active.value = i < 0 || active.value === old.length - 1 ? next.length - 1 : i
 })
-const active = ref(days.length - 1)
 
 function level(count: number) {
   return count >= 10 ? 4 : count >= 5 ? 3 : count >= 2 ? 2 : count
 }
 function describe(i: number) {
-  const [day, count] = days[i]
+  const [day, count] = days.value[i]
   return day.replaceAll('-', '.') + ' · ' + count + ' 次提交'
 }
-// The grid never changes after hydration. Move the tab stop and update only the readout.
+// Hover changes only the readout and tab stop. Re-render the grid when new counts arrive.
 function select(event: Event) {
   const target = event.target
   if (!(target instanceof HTMLButtonElement)) return
@@ -36,7 +41,7 @@ function move(event: KeyboardEvent) {
   if (!delta || !(event.target instanceof HTMLButtonElement)) return
   event.preventDefault()
   const i = Number(event.target.dataset.index)
-  const next = Math.max(0, Math.min(days.length - 1, i + delta))
+  const next = Math.max(0, Math.min(days.value.length - 1, i + delta))
   const grid = event.currentTarget as HTMLElement
   const cell = grid.children[next] as HTMLButtonElement
   cell.focus()
@@ -55,11 +60,11 @@ function move(event: KeyboardEvent) {
         <div class="months" :style="{ '--weeks': weeks }">
           <span v-for="m in months" :key="m.week" :style="{ gridColumn: m.week }">{{ m.month }}月</span>
         </div>
-        <div v-once class="squares" :style="{ '--weeks': weeks }"
+        <div v-memo="[days]" class="squares" :style="{ '--weeks': weeks }"
           @pointerover="select" @focusin="select" @click="select" @keydown="move">
           <button v-for="([date, count], i) in days" :key="date" :data-index="i"
             :style="i === 0 ? { gridRowStart: offset + 1 } : undefined"
-            :data-level="level(count)" :title="describe(i)" :aria-label="describe(i)" :tabindex="i === days.length - 1 ? 0 : -1"></button>
+            :data-level="level(count)" :title="describe(i)" :aria-label="describe(i)" :tabindex="i === active ? 0 : -1"></button>
         </div>
       </div>
     </div>
