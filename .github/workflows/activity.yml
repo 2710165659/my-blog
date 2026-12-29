@@ -1,0 +1,54 @@
+name: Sync public GitHub activity
+
+on:
+  schedule:
+    # 00:00 and 12:00 Beijing time (UTC+8)
+    - cron: '0 4,16 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: sync-github-activity
+
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Collect public activity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/github.mjs --force
+      - name: Update the data branch only when content changes
+        run: |
+          cp .temp/github.json "$RUNNER_TEMP/github.json"
+          if git ls-remote --exit-code --heads origin refs/heads/activity-data; then
+            git fetch --depth=1 origin refs/heads/activity-data
+            git switch -c activity-data FETCH_HEAD
+          else
+            test "$?" -eq 2
+            git switch --orphan activity-data
+          fi
+          if test -f github.json && node -e '
+            const content = file => {
+              const snapshot = JSON.parse(require("node:fs").readFileSync(file, "utf8"))
+              delete snapshot.fetchedAt
+              return snapshot
+            }
+            process.exit(require("node:util").isDeepStrictEqual(content("github.json"), content(process.argv[1])) ? 0 : 1)
+          ' "$RUNNER_TEMP/github.json"; then
+            echo 'No new activity'
+            exit 0
+          fi
+          cp "$RUNNER_TEMP/github.json" github.json
+          git add -- github.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Sync public GitHub activity"
+          git push origin HEAD:refs/heads/activity-data
