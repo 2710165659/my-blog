@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { validSnapshot } from '../src/snapshot.ts'
 import { dayKey, daysEnding } from '../src/calendar.ts'
 import { refresh, projectDates, discussions, commitHistory, searchCommits } from '../scripts/github.mjs'
 
@@ -82,4 +83,22 @@ test('failed GitHub requests preserve local data and stop CI publication', async
   process.env.GITHUB_ACTIONS = 'true'
   await assert.rejects(refresh(), /incomplete GitHub snapshot/)
   assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), snapshot)
+})
+
+test('only accept a complete calendar and valid activity links for public snapshots', () => {
+  const at = '2026-12-28T03:00:00Z'
+  const entry = { title: 'New', repo: 'owner/repo', ref: '#1', url: 'https://github.com/owner/repo/issues/1', at }
+  const snapshot = {
+    fetchedAt: Date.parse(at), dates: { repo: at },
+    counts: Object.fromEntries(daysEnding('2026-12-28').map(day => [day, 0])),
+    discussions: [{ ...entry, type: 'Issue' }, { ...entry, type: 'PR' }],
+    commits: [{ ...entry, type: 'Commit' }],
+  }
+  assert.ok(validSnapshot(snapshot))
+  for (const patch of [
+    { counts: {} }, { counts: { ...snapshot.counts, '2026-12-28': -1 } },
+    { commits: [{ ...entry, type: 'Commit', url: 'javascript:alert(1)' }] },
+    { discussions: [{ ...entry, type: 'Issue', at: 'bad date' }] },
+    { discussions: null }, { dates: {} }, { fetchedAt: undefined },
+  ]) assert.equal(validSnapshot({ ...snapshot, ...patch }), false)
 })

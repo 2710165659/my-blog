@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { setTimeout as wait } from 'node:timers/promises'
+import { validSnapshot } from '../src/snapshot.ts'
 import { github, projects } from '../src/content.ts'
 import { dayKey, daysEnding } from '../src/calendar.ts'
 
@@ -112,9 +113,17 @@ export async function refresh() {
   const data = cached ?? { dates: {}, discussions: [], counts: {}, commits: [] }
   const jobs = {
     projects: async () => ({ dates: await repositories() }),
-    discussions: async () => ({
-      discussions: discussions((await request('search/issues', { q: author, sort: 'created', order: 'desc' })).items),
-    }),
+    discussions: async () => {
+      // Keep both categories populated even after a long run of only issues or PRs.
+      const items = []
+      for (const kind of ['issue', 'pr']) {
+        const result = await request('search/issues', {
+          q: author + ' is:' + kind, sort: 'created', order: 'desc', per_page: 12,
+        })
+        items.push(...result.items)
+      }
+      return { discussions: discussions(items) }
+    },
     commits: async () => commitHistory(days, await searchCommits(days)),
   }
   let complete = true
@@ -125,8 +134,10 @@ export async function refresh() {
       console.warn('GitHub ' + name + ': ' + error.message)
     }
   }
-  if (!complete && process.env.GITHUB_ACTIONS) throw Error('Refusing to publish an incomplete GitHub snapshot')
   if (complete) data.fetchedAt = Date.now()
+  if (process.env.GITHUB_ACTIONS && (!complete || !validSnapshot(data))) {
+    throw Error('Refusing to publish an incomplete GitHub snapshot')
+  }
   await mkdir('.temp', { recursive: true })
   await writeFile(file, JSON.stringify(data))
   console.log('GitHub: %d projects, %d discussions, %d days', Object.keys(data.dates).length, data.discussions.length, Object.keys(data.counts).length)
